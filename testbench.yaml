@@ -1,0 +1,6 @@
+providers:
+  - Pan\Adapters\Laravel\Providers\PanServiceProvider
+  - Panoro\PanoroServiceProvider
+
+migrations:
+  - vendor/panphp/pan/database/migrations
