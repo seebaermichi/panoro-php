@@ -5,6 +5,7 @@ namespace Panoro\Console;
 use Illuminate\Console\Command;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Pan\Contracts\AnalyticsRepository;
 use Pan\PanConfiguration;
@@ -28,11 +29,16 @@ class DoctorCommand extends Command
         $this->check('Panoro is enabled', (bool) config('panoro.enabled'), 'PANORO_ENABLED is false');
 
         $pan = interface_exists(AnalyticsRepository::class) && $this->laravel->bound(AnalyticsRepository::class);
+        $counting = $pan && $this->hasTable('pan_analytics');
         $this->check(
             'Pan is installed and `pan_analytics` exists',
-            $pan && $this->hasTable('pan_analytics'),
+            $counting,
             $pan ? 'run `php artisan install:pan`' : 'run `composer require panphp/pan`',
         );
+
+        if ($counting) {
+            $this->warnAboutLimit();
+        }
 
         $this->check('`pan_analytics_daily` exists', $this->hasTable('pan_analytics_daily'), 'run `php artisan migrate`');
 
@@ -112,6 +118,43 @@ class DoctorCommand extends Command
 
         $this->healthy = false;
         $this->line("  <fg=red>FAIL</>  {$label}".($hint === '' ? '' : " — {$hint}"));
+    }
+
+    /**
+     * Pan adds no row for a new name once `pan_analytics` holds `maxAnalytics` rows, and reports it nowhere.
+     *
+     * The nightly run deletes emptied rows, so the table alone says little in the morning; an allow-list
+     * longer than the limit is a problem at any time of day.
+     */
+    private function warnAboutLimit(): void
+    {
+        ['max_analytics' => $limit, 'allowed_analytics' => $allowed] = PanConfiguration::instance()->toArray();
+        $allowed = array_unique($allowed);
+
+        if (count($allowed) > $limit) {
+            $this->caution(sprintf('Pan may count %d names, but its limit is %d', count($allowed), $limit));
+
+            return;
+        }
+
+        $stored = DB::connection(PanConfiguration::instance()->getDatabaseConnection())
+            ->table('pan_analytics')
+            ->pluck('name')
+            ->all();
+
+        if (count($stored) < $limit || ($allowed !== [] && array_diff($allowed, $stored) === [])) {
+            return;
+        }
+
+        $this->caution(sprintf('`pan_analytics` is full (%d names, limit %d)', count($stored), $limit));
+    }
+
+    /**
+     * A finding that does not make the setup unhealthy, so the exit code stays the same.
+     */
+    private function caution(string $finding): void
+    {
+        $this->line("  <fg=yellow>WARN</>  {$finding} — names beyond the limit are not counted, raise it with `PanConfiguration::maxAnalytics()`");
     }
 
     /**
