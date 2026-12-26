@@ -41,7 +41,12 @@ Without any numbers in the period, say that and stop.
 
 ## Step 2: Read the catalogue, if there is one
 
-Look for `config/panoro-events.php`. It returns an array with the event name as key and, for each name, where it is, what it means, its group, and whether a high value is good or bad.
+Look for `config/panoro-events.php`. It returns an array with the event name as key and, for each name:
+
+- `where`: file and element, without a line number; a list if the name sits in several places
+- `meaning`: what is displayed, or what a click does
+- `group`: the common stem of names that belong together, or `null`
+- `high`: whether a high value is `good`, `bad` or says nothing (`none`). It rates the clicks of something one can click, and the impressions of something that is only displayed.
 
 - **It exists:** take meaning, group and rating from it instead of deriving them from the code. Open the place it names all the same, because recommendations need file and line; if the name is no longer there, search as in step 3 and report the outdated entry. Collect two lists for the report: names in the catalogue without numbers, and names with numbers without an entry.
 - **It does not exist:** derive everything from the code as in step 3, and recommend the skill `panoro-markieren` in the report, which creates the catalogue.
