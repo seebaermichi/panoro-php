@@ -45,7 +45,8 @@ PANORO_URL=https://panoro.example
 ```
 
 The token belongs to one project in Panoro and is shown once when it is created. Keep it in `.env`
-only; the package never prints or logs it.
+only; the package never prints or logs it. Production needs the project's **delivery** token; for a
+local copy of the app take a **read** token, see [Export for an analysis](#export-for-an-analysis).
 
 **3. Mark what you want to count**
 
@@ -76,7 +77,8 @@ php artisan panoro:doctor
 
 It checks that Pan is installed and `pan_analytics` exists, that `pan_analytics_daily` exists, that
 `panoro:nightly` is in the schedule, that token and address are set, and that Panoro accepts the
-token (it shows the project name Panoro knows). It exits with an error code if something is missing.
+token (it shows the project name Panoro knows and whether the token may deliver or only read). It
+exits with an error code if something is missing.
 
 ## Sending again or backfilling
 
@@ -89,11 +91,47 @@ php artisan panoro:push --from=2026-01-01 --to=2026-01-31  # a fixed range
 Use `--from` for the first fill of a project that has archived data already, or after an outage
 longer than 7 days. Sending a day again is always safe.
 
+## Export for an analysis
+
+```bash
+php artisan panoro:export                                    # the 30 days up to yesterday
+php artisan panoro:export --from=2026-01-01 --to=2026-01-31  # a fixed range, at most 366 days
+php artisan panoro:export --output=numbers.md                # a file of your choice
+php artisan panoro:export --output=-                         # standard output
+```
+
+`panoro:export` fetches the counters of the project from Panoro as one Markdown document: totals,
+events, groups and daily values, with a reading guide (the document is in German). Without `--output`
+the file goes to `storage/app/panoro/`, which Laravel's own `.gitignore` keeps out of the repository.
+The last day is yesterday at the latest. It needs a Panoro instance that offers the export.
+
+**Use a read token on your own machine.** Panoro knows two kinds of tokens per project. The delivery
+token sends and reads and belongs in the `.env` of production. The read token only reads: with it in
+your local `.env`, `panoro:export` works, and a local `panoro:push` or `panoro:nightly` cannot
+overwrite real days with development numbers.
+
+### The skill `panoro-analyse`
+
+The package brings a skill for [Laravel Boost](https://github.com/laravel/boost). With it, an AI agent
+in the app's repository reads the export, finds the place of every name in the code, checks fixed
+patterns and reports ranked recommendations, each with a number and a file. It changes no code.
+
+Boost installs skills only from packages you selected. Run this once in the app and pick
+`seebaermichi/panoro-php` when it asks for third-party packages:
+
+```bash
+php artisan boost:install
+```
+
+That adds the package to `packages` in `boost.json`; from then on `php artisan boost:update` keeps the
+skill up to date. The package has to be a direct dependency in the app's `composer.json`. In Claude
+Code, start the skill with `/panoro-analyse`.
+
 ## Configuration
 
 | `.env` | Default | Meaning |
 |---|---|---|
-| `PANORO_TOKEN` | – | Project token. Without it the counters are archived but not sent, without an error. |
+| `PANORO_TOKEN` | – | Project token: the delivery token in production, a read token locally. Without it the counters are archived but not sent, without an error. |
 | `PANORO_URL` | – | Base address of the Panoro instance. |
 | `PANORO_ENABLED` | `true` | `false` switches off both archive and push. |
 | `PANORO_ARCHIVE_TIME` | `04:00` | Time of the nightly run, in the app's schedule timezone. |
@@ -109,8 +147,9 @@ is filed under yesterday. Keep the archive time in the early morning.
 The archive is never touched by a push. A failed push is passed to Laravel's exception handler
 (`report()`), so it shows up wherever your app reports errors, and the command prints one line.
 
-- **401, 403, 422:** the token is wrong, the project is deactivated or the data was rejected.
-  Nothing is retried; fix the cause and run `panoro:push`.
+- **401, 403, 422:** the token is missing, unknown or revoked, the project is deactivated, the token is
+  a read token and cannot send counters, or the input was rejected. Nothing is retried; fix the cause
+  and run `panoro:push`.
 - **429:** the package waits as long as Panoro asks (at most 60 seconds) and tries a block up to
   3 times.
 - **5xx or no connection:** nothing is retried that night; the next night sends the same days again.
