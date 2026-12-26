@@ -173,6 +173,10 @@ It decides what is worth counting and sets it up:
 3. After your approval it sets the attributes, writes the catalogue, fills the allow-list from it, raises
    the limit if necessary, and reports the result of a final check.
 
+It covers the whole app unless you limit it when you start it, for example
+`/panoro-markieren only the publicly accessible pages`. New attributes then appear on those pages only;
+existing names stay in the catalogue wherever they are, because the allow-list applies to the whole app.
+
 "Elements, not people" is not negotiable for it: a name is fixed, or its variable part comes from a closed
 set in the code, never from the database, an ID or an input. The only leeway is for an existing name
 whose stored value the code itself checks against such a set. It never renames existing names, except to

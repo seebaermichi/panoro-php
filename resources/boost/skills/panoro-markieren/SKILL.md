@@ -1,6 +1,6 @@
 ---
 name: panoro-markieren
-description: "Decide which elements of this app get a data-pan attribute, present the finished plan once for approval, then set the attributes, write the event catalogue config/panoro-events.php, fill Pan's allow-list from it and check the result. Use when the user asks what to count or track with Pan or Panoro, wants to add, extend or check data-pan markers or the event catalogue, or types /panoro-markieren. Changes no file before the approval."
+description: "Decide which elements of this app get a data-pan attribute, present the finished plan once for approval, then set the attributes, write the event catalogue config/panoro-events.php, fill Pan's allow-list from it and check the result. Use when the user asks what to count or track with Pan or Panoro, wants to add, extend or check data-pan markers or the event catalogue, or types /panoro-markieren, optionally limited to a part of the app such as the public pages. Changes no file before the approval."
 license: MIT
 metadata:
   author: seebaermichi
@@ -37,13 +37,22 @@ A name says which element was displayed or clicked, never who did it. No request
 
 The rule is secured three times: when you decide (step 3), by Pan's allow-list (step 7), and in the final check of every marker, old and new (step 8).
 
+## Scope: the whole app or a part of it
+
+Without a limit the skill covers the whole app. The user may limit it when starting it, for example "only the publicly accessible pages". Then:
+
+- **New markers appear only on pages in scope.** Which pages these are follows from routes and middleware, not from file names. "Publicly accessible" means that anyone can open the page without signing in and without a personal link: sign-in and registration pages belong to it, pages behind a sign-in, a signed link or a token do not.
+- **Shared components** such as a header or a footer also appear on pages out of scope. Mark an element in them only if the marker is left out there: set it from the page in scope, or bind it to a condition such as `@guest`. Such a condition only decides whether the marker is there; it never becomes part of the name. If neither is possible without a detour, discard the element and say why.
+- **Goals still come from the whole app.** If a step towards a goal is out of scope, name it in the plan as deliberately not marked, and mark the last element in scope that leads to it.
+- **Existing names, catalogue, allow-list and final check always cover the whole app.** The allow-list applies everywhere: a name that is missing in it is no longer counted, in scope or not.
+
 ## Step 1: Find the goals
 
 Work out what the app wants to achieve: what it sells or offers, and what a successful use looks like. Read the pricing page, purchase and sign-up paths, roles, feature lists in `config/`, `README.md`, `CLAUDE.md`, plans and strategy papers. Note for each goal the file that shows it. Usually two to five goals are enough.
 
 ## Step 2: Take stock
 
-1. **Routes, pages, components:** `php artisan route:list --except-vendor`, then the Blade, Livewire, Vue, React or Svelte files behind them. Follow the paths that lead to the goals.
+1. **Routes, pages, components:** `php artisan route:list --except-vendor -v`, which also shows the middleware. It leaves out routes that packages register, often sign-in and registration (Fortify); find those with `php artisan route:list --only-vendor -v` and keep the ones whose views belong to the app. Then read the Blade, Livewire, Vue, React or Svelte files behind them. Follow the paths that lead to the goals.
 2. **Existing markers:** search the app's own code, not dependencies, built assets or tests:
 
    ```bash
@@ -96,7 +105,7 @@ Every element you decide on names the question it answers and what would be done
 
 Give the plan as your answer, with these sections:
 
-1. **Goals:** each with the file that shows it, and the assumptions you made
+1. **Goals:** each with the file that shows it, and the assumptions you made. With a limited scope also the pages in scope, each with its route, and the areas left out
 2. **New elements:** name, file, element, category, the question it answers
 3. **Existing names:** all of them, dynamic ones written out per value with the source of the values; deviations from the scheme; gaps, meaning questions from step 3 that nothing answers so far
 4. **Violations** of "Elements, not people" in the existing code: `file:line`, where the value comes from, and the fix (remove the marker, or replace it with fixed names). Names in an existing allow-list count too; they are left out of the catalogue. Say "none" if there are none.
@@ -179,12 +188,14 @@ A step of its own, not a glance at the diff. Do every point and note its result:
 5. **Limit:** the number of names is not above `max_analytics` from the same `toArray()`.
 6. **Tests:** run the existing tests that cover the files you touched, and the project's formatter on them, if there is one. Browser tests that need their own servers or database may be left to the user; name them in the report.
 
+With a limited scope, add a seventh point: no new marker is rendered on a page out of scope. Follow every new marker in a shared component or layout to all pages that use it.
+
 If a point fails, fix it and repeat the check from the start.
 
 ## Step 9: Report
 
 - What was set: number of new names, changed files, violations fixed
-- **Result of the final check,** one line for each of the six points, with the numbers. A point you could not check is reported as not checked, with the reason.
+- **Result of the final check,** one line for each point, with the numbers. A point you could not check is reported as not checked, with the reason.
 - What the user has to know:
   - After the deploy the configuration cache has to be built again (`php artisan config:cache`), if the app uses one. Until then Pan does not know the new list.
   - A new `data-pan` name counts only once it is in the catalogue. Without an entry Pan drops it silently.
