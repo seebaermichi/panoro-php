@@ -94,6 +94,18 @@ it('ends with the archive done when the push fails, and reports the failure', fu
         ->and(DB::table('pan_analytics')->count())->toBe(0);
 });
 
+it('names a read token as the reason when the push is refused, with the archive done', function () {
+    Exceptions::fake();
+    Http::swap(new Factory);
+    Http::fake(['*' => Http::response(['message' => 'No.', 'code' => 'read_only_token'], 403)]);
+
+    $this->artisan('panoro:nightly')
+        ->expectsOutputToContain('PANORO_TOKEN is a read token and cannot send counters')
+        ->assertSuccessful();
+
+    expect(PanAnalyticsDaily::sole()->impressions)->toBe(5);
+});
+
 it('is scheduled once, daily at the configured archive time, without overlapping', function () {
     config(['panoro.archive_time' => '03:25']);
     app()->forgetInstance(Schedule::class);

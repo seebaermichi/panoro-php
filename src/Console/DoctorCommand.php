@@ -49,7 +49,7 @@ class DoctorCommand extends Command
         $configured = $client->isConfigured();
         $this->check('PANORO_TOKEN and PANORO_URL are set', $configured, 'add both to the .env file');
 
-        $this->ping($client, $configured);
+        $token = $this->ping($client, $configured);
 
         $this->newLine();
 
@@ -59,28 +59,47 @@ class DoctorCommand extends Command
             return self::FAILURE;
         }
 
+        if ($token === PanoroClient::TOKEN_READ) {
+            $this->components->info('All good for panoro:export. Sending counters needs the delivery token.');
+
+            return self::SUCCESS;
+        }
+
         $this->components->info('All good. The app\'s scheduler must be running for the nightly push.');
 
         return self::SUCCESS;
     }
 
-    private function ping(PanoroClient $client, bool $configured): void
+    /**
+     * The kind of the token, or null when it is unknown.
+     *
+     * @return PanoroClient::TOKEN_*|null
+     */
+    private function ping(PanoroClient $client, bool $configured): ?string
     {
         if (! $configured) {
             $this->check('Panoro answers', false, 'skipped: token or address missing');
 
-            return;
+            return null;
         }
 
         try {
-            $project = $client->ping()['project'];
+            ['project' => $project, 'token' => $token] = $client->ping();
         } catch (PanoroRequestFailed $e) {
             $this->check('Panoro answers', false, $e->getMessage());
 
-            return;
+            return null;
         }
 
         $this->check("Panoro answers (project: {$project})", true);
+
+        if ($token !== null) {
+            $this->check($token === PanoroClient::TOKEN_READ
+                ? 'The token may only read: panoro:export works, panoro:push is refused'
+                : 'The token may send and read', true);
+        }
+
+        return $token;
     }
 
     private function check(string $label, bool $passed, string $hint = ''): void

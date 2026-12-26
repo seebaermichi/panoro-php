@@ -5,6 +5,7 @@ namespace Panoro;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider;
 use Panoro\Console\DoctorCommand;
+use Panoro\Console\ExportCommand;
 use Panoro\Console\NightlyCommand;
 use Panoro\Console\PushCommand;
 
@@ -46,6 +47,7 @@ class PanoroServiceProvider extends ServiceProvider
             NightlyCommand::class,
             PushCommand::class,
             DoctorCommand::class,
+            ExportCommand::class,
         ]);
 
         $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {

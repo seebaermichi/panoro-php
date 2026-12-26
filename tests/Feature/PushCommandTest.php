@@ -137,6 +137,22 @@ it('does not retry, reports and leaves the archive alone on a final failure', fu
     expect(archiveRows())->toBe($before);
 })->with([401, 403, 422, 500]);
 
+it('names a read token as the reason and leaves the archive alone', function () {
+    Exceptions::fake();
+    Http::fake(['*' => Http::response(['message' => 'Dieses Token darf nur lesen, nicht liefern.', 'code' => 'read_only_token'], 403)]);
+    archived('2026-03-09', 'a', 6, 5, 4);
+    $before = archiveRows();
+
+    $this->artisan('panoro:push')
+        ->expectsOutputToContain('PANORO_TOKEN is a read token and cannot send counters')
+        ->doesntExpectOutputToContain('deactivated')
+        ->assertFailed();
+
+    Http::assertSentCount(1);
+    Exceptions::assertReported(fn (PanoroRequestFailed $e) => $e->status === 403);
+    expect(archiveRows())->toBe($before);
+});
+
 it('stops at the first failing block', function () {
     Exceptions::fake();
     Http::fake(['*' => Http::sequence()->push(['received' => 1000])->push(['message' => 'Server Error'], 503)]);
