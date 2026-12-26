@@ -47,17 +47,17 @@ Work out what the app wants to achieve: what it sells or offers, and what a succ
 2. **Existing markers:** search the app's own code, not dependencies, built assets or tests:
 
    ```bash
-   git grep --untracked -nE "data-pan|dataPan|dataset\.pan|dataset\[" -- . ':!/tests' ':!/public' ':!*.md'
+   git grep --untracked -nE "data-pan|dataPan|dataset\.pan|dataset\[" -- . ':!/tests' ':!/public' ':!*.md' | cut -c1-300
    ```
 
-   Git leaves out what the project ignores, such as `vendor` and `node_modules`, and includes views published to `resources/views/vendor`. Exclude further folders only if they hold tests or built files.
+   Git leaves out what the project ignores, such as `vendor` and `node_modules`, and includes views published to `resources/views/vendor`. Exclude further folders only if they hold tests or built files. `cut` shortens minified lines; if a hit shows no marker, open the file, because the marker may be in the part cut off.
 3. **Every name a marker can produce.** Markers come in four forms:
    - **literal:** `data-pan="name"`
    - **built in place:** `` :data-pan="`blocked-${feature.key}`" ``, `data-pan="buy-{{ $size }}"`
    - **handed over:** `:data-pan="buyPan"`, a prop, a computed value, a PHP variable, a function parameter
    - **set by script:** `setAttribute('data-pan', …)`, `dataset.pan = …`
 
-   Follow each variable part back to where its values are written, through props, controllers and responses, and include every branch. Write out one name per value. Do not stop at the first file: a value that looks like a list in the template may come from the database. If there is no closed set at the end, it is a violation and belongs in the plan with its fix.
+   Follow each variable part back to where its values are written, through props, controllers and responses, and include every branch. Write out one name per value, and take the total from the written-out list instead of adding up in your head. Do not stop at the first file: a value that looks like a list in the template may come from the database. If there is no closed set at the end, it is a violation and belongs in the plan with its fix.
 4. **Catalogue, allow-list and limit:** `config/panoro-events.php`, and all calls of `PanConfiguration::allowedAnalytics()`, `maxAnalytics()` and `unlimitedAnalytics()`. Without such a call Pan allows every name and stores 50.
 5. **Cross-check:** if there is an export in `storage/app/panoro/`, compare its names with yours. A counted name you did not find is either gone (`git log --oneline -S'name'`, for built names with the fixed part) or you missed a place. Use only the names; evaluating the numbers is the job of `panoro-analyse`.
 
@@ -77,7 +77,8 @@ What a marker can tell depends on where it sits:
 
 - **An impression means "in the document and not hidden by `display: none`".** Elements moved off the screen, transparent ones and dialogs that are only covered count on every page load. Put a `-shown` marker inside the part that is rendered only when it is displayed (`v-if`, `@if`).
 - **A click counts only for the innermost marked element.** Clicks on a button with its own marker do not count for the marked container around it.
-- **Pan counts each name once per page load** until the element leaves the document. Two elements with the same name are counted as one, so give each place its own name.
+- **Pan counts each name once per page load** until the element leaves the document. Two elements with the same name are counted as one, so give each place its own name. A component that appears on several pages is one place, unless the question is about the page.
+- **A control inside an element that is always in the document,** such as the buttons of a covered dialog, has page loads as impressions. Its click rate says nothing; compare its clicks with the impressions of the `-shown` marker, and say so in `meaning`.
 - **Do not count page views in disguise:** no marker on `body`, a layout or a page wrapper. Mark the element the question is about.
 
 ## Step 4: Leave out the rest
@@ -87,7 +88,7 @@ Every element you decide on names the question it answers and what would be done
 ## Step 5: Name them
 
 - Scheme `area-element-action`, for example `pricing-lifetime-clicked`, in English unless the existing names use another language
-- Endings: `-shown` for something displayed, `-clicked` for the accepting or only click, `-dismissed` for closing or declining. A variable part goes before the ending: `feature-export-clicked`. The three names of a trio differ only in the ending, because Panoro's export finds groups by the equal stem.
+- Endings: `-shown` for something displayed, `-clicked` for the accepting or only click, `-dismissed` for closing or declining. A variable part goes before the ending: `feature-export-clicked`. The three names of a trio differ only in the ending, because Panoro's export finds groups by the equal stem. If one of the three exists already under another name, it keeps that name; add only what is missing, and use `group` in the catalogue to tie them together.
 - Only `A–Z a–z 0–9 _ -`, at most 255 characters. Pan rejects the whole request, with all events in it, if one name contains anything else. Do not let two names differ only in upper and lower case.
 - Existing names that deviate are mentioned in the plan and stay as they are.
 
@@ -100,14 +101,14 @@ Give the plan as your answer, with these sections:
 3. **Existing names:** all of them, dynamic ones written out per value with the source of the values; deviations from the scheme; gaps, meaning questions from step 3 that nothing answers so far
 4. **Violations** of "Elements, not people" in the existing code: `file:line`, where the value comes from, and the fix (remove the marker, or replace it with fixed names). Names in an existing allow-list count too; they are left out of the catalogue. Say "none" if there are none.
 5. **Discarded candidates,** each with the reason
-6. **Number of names:** existing + new = total, against the limit in force. If the total is higher, say so and name the new limit.
-7. **What will be changed:** all files, among them the catalogue and the service provider. Add this sentence in substance: a violation that only the final check finds is fixed in the same way and named in the report.
+6. **Number of names:** existing + new = total, each counted from the lists above, against the limit in force. If the total is higher, say so and name the new limit. If the existing names alone are more than the limit, say that too: Pan may be dropping names already today.
+7. **What will be changed:** all files, among them the catalogue and the service provider, tests the project's rules require, and comments that become wrong, such as "add an entry here, no other change needed" at a list whose values are part of a name. Add this sentence in substance: a violation that only the final check finds is fixed in the same way and named in the report.
 
 End with the request to approve the plan or name changes. If changes are requested, present the changed plan and wait again.
 
 ## Step 7: Apply the approved plan
 
-Change only what the plan names. Look at `git status` first and leave uncommitted work of others alone. Do not commit unless you are asked to.
+Change only what the plan names. If its lists and its numbers disagree, the lists apply; say so in the report. Look at `git status` first and leave uncommitted work of others alone. Do not commit unless you are asked to.
 
 **1. Markers.** Fix the violations, then set the new attributes. A marker on a component reaches the page only if the component passes attributes on (`$attributes` in Blade, a single root element in Vue); otherwise set it inside the component.
 
@@ -139,8 +140,8 @@ return [
 
 - `where`: file and element, without a line number, because those go stale. A list if an existing name sits in several places.
 - `meaning`: what is displayed, or what the click does
-- `group`: the common stem of names that belong together, such as a trio; otherwise `null`
-- `high`: what a high value means, `good`, `bad` or `none`. It rates the clicks of something one can click, and the impressions of something that is only displayed. `-dismissed` is `bad`, a displayed error or dead end is `bad`. The `-shown` name of an offer is `none`: it is the base for comparing the other two, and its click rate says nothing.
+- `group`: one shared label for names that belong together, such as a trio, normally their common stem; otherwise `null`
+- `high`: what a high value means, `good`, `bad` or `none`. It rates the clicks of something one can click, and the impressions of something that is only displayed. `-dismissed` is `bad`, a displayed error or dead end is `bad`. A locked feature that one can click and that leads to an offer is `good`: the click shows interest. The `-shown` name of an offer is `none`: it is the base for comparing the other two, and its click rate says nothing.
 
 Keys and the values of `high` are English. Use fixed values only, no `env()`, `__()`, closures or queries: the file must survive `config:cache`, and the names must be readable in it. If the catalogue exists already, keep its entries, add the new ones and remove those the plan lists as gone.
 
@@ -167,7 +168,7 @@ PanConfiguration::maxAnalytics(max(50, count(config('panoro-events', []))));
 A step of its own, not a glance at the diff. Do every point and note its result:
 
 1. **Elements, not people:** repeat the search from step 2, open every hit, old and new, and follow every variable part to its source again. Fix a violation as in step 7 and report it; never leave it in place. If its name was counted before, say that rows with it may exist in `pan_analytics`, `pan_analytics_daily` and Panoro. Deleting them is the user's decision.
-2. **Code against catalogue:** every name the code can produce has an entry.
+2. **Code against catalogue:** every name the code can produce has an entry. Build the list afresh from the search: literal names from the hits, the others written out per value from their source, not copied from the catalogue. Then compare both lists in both directions with a command.
 3. **Catalogue against code:** every entry has its place in the code, except names taken over from an old allow-list.
 4. **Allow-list as loaded:** must print `true` and a number above 0. If `bootstrap/cache/config.php` exists, run `php artisan config:clear` first.
 
@@ -176,7 +177,7 @@ A step of its own, not a glance at the diff. Do every point and note its result:
    ```
 
 5. **Limit:** the number of names is not above `max_analytics` from the same `toArray()`.
-6. **Tests:** run the existing tests that cover the files you touched, and the project's formatter on them.
+6. **Tests:** run the existing tests that cover the files you touched, and the project's formatter on them, if there is one. Browser tests that need their own servers or database may be left to the user; name them in the report.
 
 If a point fails, fix it and repeat the check from the start.
 

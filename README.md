@@ -55,7 +55,8 @@ local copy of the app take a **read** token, see [Export for an analysis](#expor
 ```
 
 Use only `A–Z a–z 0–9 _ -` in names, at most 255 characters. Rows with other names stay in the
-archive but are left out of the push.
+archive but are left out of the push. If you would rather have an AI agent work out what is worth
+counting, see [The skill `panoro-markieren`](#the-skill-panoro-markieren).
 
 That is all: the package adds `panoro:nightly` to the app's schedule by itself.
 
@@ -79,6 +80,44 @@ It checks that Pan is installed and `pan_analytics` exists, that `pan_analytics_
 `panoro:nightly` is in the schedule, that token and address are set, and that Panoro accepts the
 token (it shows the project name Panoro knows and whether the token may deliver or only read). It
 exits with an error code if something is missing.
+
+A line with `WARN` means that Pan's limit is in the way: Pan stores 50 names by default and silently
+drops every new one once `pan_analytics` is full. The command warns when the table is full and a name
+can still be missing, and when the allow-list has more names than the limit. The exit code stays the
+same. See [Catalogue, allow-list and limit](#catalogue-allow-list-and-limit).
+
+## Catalogue, allow-list and limit
+
+The catalogue is a file in your app, `config/panoro-events.php`. It lists every `data-pan` name with its
+meaning; the skill `panoro-analyse` reads it when it evaluates the numbers.
+
+```php
+return [
+    'pricing-lifetime-clicked' => [
+        'where' => 'resources/views/pricing.blade.php, buy button of the lifetime card',
+        'meaning' => 'Goes to the payment for the lifetime plan',
+        'group' => null,   // shared label of names that belong together
+        'high' => 'good',  // what a high value means: good, bad or none
+    ],
+];
+```
+
+One line in `boot()` of the app's `AppServiceProvider` turns its keys into Pan's allow-list. The package
+does not do this by itself:
+
+```php
+use Pan\PanConfiguration;
+
+PanConfiguration::allowedAnalytics(array_map('strval', array_keys(config('panoro-events', []))));
+```
+
+- **With this line, a new name counts only once it is in the catalogue.** Pan drops every other name
+  without a message. Write out names with a variable part, one entry per value.
+- **The names must fit within Pan's limit.** If the catalogue has more than 50, raise it next to the line
+  above: `PanConfiguration::maxAnalytics(max(50, count(config('panoro-events', []))));`
+- **Rebuild the configuration cache after each deploy** (`php artisan config:cache`) if the app uses one;
+  until then Pan does not know the new names.
+- **An empty catalogue blocks nothing.** With an empty allow-list Pan accepts every name.
 
 ## Sending again or backfilling
 
@@ -110,22 +149,39 @@ token sends and reads and belongs in the `.env` of production. The read token on
 your local `.env`, `panoro:export` works, and a local `panoro:push` or `panoro:nightly` cannot
 overwrite real days with development numbers.
 
-### The skill `panoro-analyse`
+## Skills for AI agents
 
-The package brings a skill for [Laravel Boost](https://github.com/laravel/boost). With it, an AI agent
-in the app's repository reads the export, finds the place of every name in the code, checks fixed
-patterns and reports ranked recommendations, each with a number and a file. It changes no code.
-
-Boost installs skills only from packages you selected. Run this once in the app and pick
-`seebaermichi/panoro-php` when it asks for third-party packages:
+The package brings two skills for [Laravel Boost](https://github.com/laravel/boost). Boost installs
+skills only from packages you selected. Run this once in the app and pick `seebaermichi/panoro-php` when
+it asks for third-party packages:
 
 ```bash
 php artisan boost:install
 ```
 
-That adds the package to `packages` in `boost.json`; from then on `php artisan boost:update` keeps the
-skill up to date. The package has to be a direct dependency in the app's `composer.json`. In Claude
-Code, start the skill with `/panoro-analyse`.
+That adds the package to `packages` in `boost.json`; from then on `php artisan boost:update` installs new
+skills and keeps them up to date. The package has to be a direct dependency in the app's `composer.json`.
+In Claude Code, start a skill with `/panoro-markieren` or `/panoro-analyse`.
+
+### The skill `panoro-markieren`
+
+It decides what is worth counting and sets it up:
+
+1. It finds the goals of the app and all existing `data-pan` names in the code, without asking questions.
+2. It presents one finished plan: goals, new and existing names, discarded candidates with the reason,
+   and the number of names against Pan's limit. Up to here it changes no file.
+3. After your approval it sets the attributes, writes the catalogue, fills the allow-list from it, raises
+   the limit if necessary, and reports the result of a final check.
+
+"Elements, not people" is not negotiable for it: a name is fixed, or its variable part comes from a closed
+set in the code, never from the database, an ID or an input. The only leeway is for an existing name
+whose stored value the code itself checks against such a set. It never renames existing names, except to
+fix a violation of this rule.
+
+### The skill `panoro-analyse`
+
+With it, an AI agent in the app's repository reads the export, finds the place of every name in the code,
+checks fixed patterns and reports ranked recommendations, each with a number and a file. It changes no code.
 
 ## Configuration
 
